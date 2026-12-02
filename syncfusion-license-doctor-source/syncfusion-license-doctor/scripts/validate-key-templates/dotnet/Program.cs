@@ -1,11 +1,12 @@
-// Validates the key in the SYNCFUSION_LICENSE environment variable against the given platforms
+// Validates the key in ./syncfusion-license.txt (current working folder) against the given platforms
 // using SyncfusionLicenseProvider.ValidateLicense. The key itself is never printed.
 using Syncfusion.Licensing;
 
-var key = Environment.GetEnvironmentVariable("SYNCFUSION_LICENSE");
+var keyFile = Path.Combine(Directory.GetCurrentDirectory(), "syncfusion-license.txt");
+var key = File.Exists(keyFile) ? File.ReadAllText(keyFile).Trim() : null;
 if (string.IsNullOrWhiteSpace(key))
 {
-    Console.WriteLine("SYNCFUSION_LICENSE is not set. Set it in this terminal (do not paste the key into chat) and run again.");
+    Console.WriteLine("syncfusion-license.txt is missing or empty in the current folder. Paste the key into that file (do not paste it into chat), save it and run again.");
     return 2;
 }
 if (args.Length == 0)
@@ -25,7 +26,11 @@ foreach (var name in args)
         allValid = false;
         continue;
     }
+#if SYNCFUSION_ARRAY_VALIDATION_API
+    var valid = SyncfusionLicenseProvider.ValidateLicense(new[] { platform }, out var message);
+#else
     var valid = SyncfusionLicenseProvider.ValidateLicense(platform, out var message);
+#endif
     allValid &= valid;
     Console.WriteLine($"{platform}: {(valid ? "VALID" : "NOT VALID")}{(string.IsNullOrWhiteSpace(message) ? "" : " - " + message)}");
 }

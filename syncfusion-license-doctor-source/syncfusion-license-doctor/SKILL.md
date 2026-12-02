@@ -36,7 +36,11 @@ Do not suggest any fix, and do not say what is wrong, until you know the exact m
      - Read the whole rendered banner text, not just the first characters of the page.
      5. A page with no Syncfusion component proves nothing. Report "no banner" only for pages that render a component, and list those pages in your message.
      6. Components that fail only on an action (PDF Viewer save/print, Spreadsheet save) need that action triggered, or say it was not tested.
-   - **Blazor, ASP.NET Core, ASP.NET/MVC:** run the server, load the page in a headless browser, and read the rendered banner, the console and the server log.
+   - **Blazor, ASP.NET Core, ASP.NET/MVC:** run the server, load every page that renders a Syncfusion component in a headless browser (wait for network idle plus a few seconds; Blazor Server renders over SignalR), and read the rendered banner, the browser console and the server log.
+     1. **Primary check:** look for an element whose class or id contains `license` and read its text.
+     2. **Fallback (mandatory when the primary check finds nothing):** do not stop at "no banner". Read the whole visible text of the page (`document.body.innerText`, plus the text of any dialog, overlay or `position: fixed` element) and match it against the stable message fragments in `references/messages.md` (for example "trial version", "valid license key", "license key is invalid", "has expired", "not compatible with this platform", "Platform mismatch", "valid only for the", "key and package versions do not match"). Match case-insensitively and ignore whitespace differences. Do the same for the console messages and the server log.
+     3. Report the result as one of: banner found by element (quote the text), banner found by text match (quote the matched text and the `messages.md` row), or no match by either method. List the pages checked, and say which components were on them.
+     4. Also try the actions that can fail silently: Grid Excel/PDF/CSV export and any save or print. Open the exported file and look for trial or "wrong key" text, since no banner appears for those.
    - **Desktop and mobile (WPF, WinForms, WinUI, UWP, MAUI, Xamarin, Flutter) and Java:** build and run the app, and capture stdout/stderr. A popup window may not be visible from the shell.
    - **File watermark (PDF, Excel):** if the export or download can be triggered by a script, trigger it and extract the text from the file.
    - **CI-only or after-upgrade problems:** these usually cannot be reproduced locally; go to item 3.
@@ -92,13 +96,15 @@ This step is required for every licensing report that involves a key, whether or
 
 If the user declines or cannot provide the key, say plainly that the diagnosis is unconfirmed because the key was not validated, show scanner findings labelled "not confirmed", and stop short of a verdict. A decline is not permission to confirm the cause.
 
-**Web (npm projects) — you run the check, the user only pastes the key into a file:**
+**Web (npm projects) — you run the check and create the empty file; the user only pastes the key into it:**
 
 1. Find the installed Syncfusion version yourself (from `node_modules` or the scanner). Do not ask the user about versions, and do not explain key versions to them.
 2. Always validate from a temporary folder, never from the project root, so the project is not changed. Create an empty folder named `.sf-license-check` **inside the project root**, so the user can open the file in their editor. It must not contain `node_modules`. Before asking for the key, confirm `syncfusion-license.txt` is covered by `.gitignore` (add the line only if it is missing), and give the user the project-relative path `.sf-license-check/syncfusion-license.txt`.
    - If the project has a `syncfusion-license.txt`, copy it into the temporary folder. Never move, edit or delete the original, and do not ask before copying.
    - If the key is in the `SYNCFUSION_LICENSE` environment variable, leave the temporary folder empty; the CLI reads the variable.
-   - Otherwise create an empty `syncfusion-license.txt` in the temporary folder and ask: "Please paste the license key your project uses into `<full temp path>/syncfusion-license.txt` and save it. Reply **yes** when done, or **no** if you would rather not." Do not open, print or quote the file.
+   - You create the folder and the file yourself. Never ask the user to create a folder or file.
+   - Never extract or copy a key out of source or config files (`registerLicense("...")`, `RegisterLicense("...")`, `appsettings*.json`, `.env`) into the temporary file. The user always pastes the key.
+   - Otherwise create an empty `syncfusion-license.txt` in the temporary folder yourself and ask: "Please paste the license key your project uses into `<full temp path>/syncfusion-license.txt` and save it. Reply **yes** when done, or **no** if you would rather not." Do not open, print or quote the file.
 3. When a file is used, check only that it is not empty.
 4. Run the project's own CLI from inside the temporary folder and read only its output: `node <project>/node_modules/@syncfusion/ej2-base/bin/syncfusion-license.js activate`. The CLI uses `./syncfusion-license.txt` first, then `SYNCFUSION_LICENSE`, then a path argument, so always run it from the temporary folder instead of passing a path. It writes to `./node_modules/...` relative to the working folder, so the project's `node_modules` is not modified.
 5. Delete the `.sf-license-check` folder and confirm it is gone. The project's own `syncfusion-license.txt` is never deleted.
@@ -115,12 +121,17 @@ If the user declines or cannot provide the key, say plainly that the diagnosis i
 
 If the user answers no, report the diagnosis as unconfirmed (see the start of this step) and go to Step 5 only if the problem remains.
 
-**.NET and Windows — the official validators, which read `SYNCFUSION_LICENSE` and print only the result:**
+**.NET — you run the check and create the empty file; the user only pastes the key into it (same flow as Web):**
 
-- **.NET projects**: `scripts/validate-key-templates/dotnet` — `dotnet run -p:SyncfusionVersion=<installed version> -- <platforms>` using `keyCheck.dotnet.platforms` from the scanner's JSON (`UIComponent`, `PDFViewer`… on v34.1.29+; names differ for older versions, see `references/edition-matrix.md`).
-- **Windows / CI agents**: `scripts/validate-key-templates/windows/Validate-Key.ps1`, which wraps Syncfusion's `LicenseKeyValidatorConsole.exe` (the user downloads it from Syncfusion).
+1. Find the installed Syncfusion version and `keyCheck.dotnet.platforms` from the scanner's JSON (`UIComponent`, `PDFViewer`… on v34.1.29+; names differ for older versions, see `references/edition-matrix.md`). Do not ask the user about versions.
+2. Create an empty `.sf-license-check` folder inside the project root and confirm `.sf-license-check/` is covered by `.gitignore` (add it only if missing). You create the folder and file yourself; never ask the user to create them. If the project has a `syncfusion-license.txt`, copy it there; never move, edit or delete the original. Never extract or copy a key from source or config files (`RegisterLicense("...")`, `appsettings*.json`, `.env`). Otherwise create an empty `syncfusion-license.txt` there yourself and ask: "Please paste the license key your project uses into `<full temp path>/syncfusion-license.txt` and save it. Reply **yes** when done, or **no** if you would rather not." Do not open, print or quote the file. Check only that it is not empty. The validator reads only this file, not environment variables.
+3. Run from inside `.sf-license-check`: `dotnet run --project <skill>/scripts/validate-key-templates/dotnet -p:SyncfusionVersion=<installed version> -- <platforms>` and read only its output.
+4. Delete the `.sf-license-check` folder, even if the run failed, and confirm it is gone.
+5. Report the VALID / NOT VALID lines in plain words.
 
-Ask the user to share the result lines. A "not valid" result for a platform means they need a key for that version and edition.
+**Windows / CI agents** (not .NET projects): `scripts/validate-key-templates/windows/Validate-Key.ps1`, which wraps Syncfusion's `LicenseKeyValidatorConsole.exe` (the user downloads it from Syncfusion) and reads `SYNCFUSION_LICENSE`. Ask the user to share the result lines.
+
+A "not valid" result for a platform means they need a key for that version and edition.
 
 ## Step 5 — Hand over to support
 
@@ -128,7 +139,7 @@ If one full pass (capture → scan → fix → re-test → key check) does not s
 
 ## Rules
 
-- Never ask for, guess, print, log, store or commit a license key, and never hide or suppress a licensing banner or watermark. The only way a key reaches you is a file in the Step 4 temporary folder (copied from the project or pasted by the user); never open or quote it, and delete the temporary folder after the check. Never delete the project's own `syncfusion-license.txt`.
+- Never ask for, guess, print, log, store or commit a license key, and never hide or suppress a licensing banner or watermark. The only way a key reaches you is a file in the Step 4 temporary folder (a copy of the project's own `syncfusion-license.txt`, or pasted by the user into the empty file you created; never extracted from source or config files); never open or quote it, and delete the temporary folder after the check. Never delete the project's own `syncfusion-license.txt`.
 - Never conclude "cannot reproduce" from a page that has no Syncfusion component. Map components to routes and run those pages first.
 - No fix suggestions until the exact banner text is known (Step 0). The only exception is the labelled fallback in Step 0 item 5.
 - Never tell the user what the licensing error means, or state its cause as confirmed, before the Step 4 key validation has run. If it has not run, say the diagnosis is unconfirmed and ask for the key file (Step 4).
